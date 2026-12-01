@@ -1,0 +1,7 @@
+node_modules
+**/dist
+backend/src/generated
+coverage
+playwright-report
+test-results
+package-lock.json
