@@ -1,7 +1,7 @@
 generator client {
-  provider = "prisma-client"
-  output = "../src/generated/prisma"
-  moduleFormat = "cjs"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
   importFileExtension = "js"
 }
 
@@ -9,4 +9,385 @@ datasource db {
   provider = "postgresql"
 }
 
-// Stage 2 will introduce the 12 domain models. No temporary table is needed.
+model Company {
+  id        Int      @id @default(autoincrement())
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  departments Department[]
+  roles       Role[]
+  users       User[]
+  processes   Process[]
+
+  @@map("companies")
+}
+
+model Department {
+  id        Int     @id @default(autoincrement())
+  companyId Int     @map("company_id")
+  name      String
+  isActive  Boolean @default(true) @map("is_active")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  users           User[]
+  visibilityRules ProcessDepartmentVisibility[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("departments")
+}
+
+model Role {
+  id                 Int     @id @default(autoincrement())
+  companyId          Int     @map("company_id")
+  name               String
+  canManageProcesses Boolean @default(false) @map("can_manage_processes")
+  canManageUsers     Boolean @default(false) @map("can_manage_users")
+  isActive           Boolean @default(true) @map("is_active")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  users           User[]
+  workflowSteps   WorkflowStep[]
+  visibilityRules ProcessRoleVisibility[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("roles")
+}
+
+model User {
+  id              Int       @id @default(autoincrement())
+  companyId       Int       @map("company_id")
+  departmentId    Int?      @map("department_id")
+  roleId          Int       @map("role_id")
+  name            String
+  email           String    @unique
+  passwordHash    String?   @map("password_hash")
+  isActive        Boolean   @default(false) @map("is_active")
+  inviteTokenHash String?   @unique @map("invite_token_hash")
+  inviteExpiresAt DateTime? @map("invite_expires_at") @db.Timestamptz(3)
+  authVersion     Int       @default(0) @map("auth_version")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  department Department? @relation(fields: [companyId, departmentId], references: [companyId, id], onDelete: Restrict)
+
+  role Role @relation(fields: [companyId, roleId], references: [companyId, id], onDelete: Restrict)
+
+  assignedSteps  WorkflowStep[]          @relation("AssignedUser")
+  requests       Request[]               @relation("Requester")
+  decidedTasks   ApprovalTask[]          @relation("TaskDecisionMaker")
+  candidateTasks ApprovalTaskCandidate[]
+  auditEvents    AuditEvent[]            @relation("AuditActor")
+  notifications  Notification[]
+
+  @@unique([companyId, id])
+  @@index([companyId, roleId, departmentId, isActive])
+  @@map("users")
+}
+
+model Process {
+  id          Int     @id @default(autoincrement())
+  companyId   Int     @map("company_id")
+  name        String
+  description String?
+  isActive    Boolean @default(true) @map("is_active")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  versions ProcessVersion[]
+
+  @@unique([companyId, id])
+  @@index([companyId, isActive])
+  @@map("processes")
+}
+
+enum VersionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum VisibilityMode {
+  ALL_EMPLOYEES
+  RESTRICTED
+}
+
+model ProcessVersion {
+  id             Int            @id @default(autoincrement())
+  companyId      Int            @map("company_id")
+  processId      Int            @map("process_id")
+  versionNumber  Int            @map("version_number")
+  status         VersionStatus  @default(DRAFT)
+  visibilityMode VisibilityMode @default(ALL_EMPLOYEES) @map("visibility_mode")
+  formSchema     Json           @default("{\"fields\":[]}") @map("form_schema") @db.JsonB
+  revision       Int            @default(0)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  publishedAt    DateTime?      @map("published_at") @db.Timestamptz(3)
+
+  process Process @relation(fields: [companyId, processId], references: [companyId, id], onDelete: Restrict)
+
+  steps              WorkflowStep[]
+  transitions        Transition[]
+  requests           Request[]
+  visibleRoles       ProcessRoleVisibility[]
+  visibleDepartments ProcessDepartmentVisibility[]
+
+  @@unique([companyId, id])
+  @@unique([processId, versionNumber])
+  @@index([companyId, status])
+  @@map("process_versions")
+}
+
+model ProcessRoleVisibility {
+  companyId        Int @map("company_id")
+  processVersionId Int @map("process_version_id")
+  roleId           Int @map("role_id")
+
+  processVersion ProcessVersion @relation(fields: [companyId, processVersionId], references: [companyId, id], onDelete: Restrict)
+
+  role Role @relation(fields: [companyId, roleId], references: [companyId, id], onDelete: Restrict)
+
+  @@id([companyId, processVersionId, roleId])
+  @@index([companyId, roleId])
+  @@map("process_role_visibility")
+}
+
+model ProcessDepartmentVisibility {
+  companyId        Int @map("company_id")
+  processVersionId Int @map("process_version_id")
+  departmentId     Int @map("department_id")
+
+  processVersion ProcessVersion @relation(fields: [companyId, processVersionId], references: [companyId, id], onDelete: Restrict)
+
+  department Department @relation(fields: [companyId, departmentId], references: [companyId, id], onDelete: Restrict)
+
+  @@id([companyId, processVersionId, departmentId])
+  @@index([companyId, departmentId])
+  @@map("process_department_visibility")
+}
+
+enum StepType {
+  APPROVAL
+  END
+}
+
+enum AssignmentStrategy {
+  SPECIFIC_USER
+  COMPANY
+  REQUESTER_DEPARTMENT
+}
+
+enum TerminalOutcome {
+  APPROVED
+  REJECTED
+}
+
+enum TransitionEvent {
+  APPROVE
+  REJECT
+}
+
+model WorkflowStep {
+  id                 Int                 @id @default(autoincrement())
+  companyId          Int                 @map("company_id")
+  processVersionId   Int                 @map("process_version_id")
+  assignedRoleId     Int?                @map("assigned_role_id")
+  assignedUserId     Int?                @map("assigned_user_id")
+  stepKey            String              @map("step_key")
+  name               String
+  stepType           StepType            @map("step_type")
+  assignmentStrategy AssignmentStrategy? @map("assignment_strategy")
+  isStart            Boolean             @default(false) @map("is_start")
+  terminalOutcome    TerminalOutcome?    @map("terminal_outcome")
+  positionX          Float               @default(0) @map("position_x")
+  positionY          Float               @default(0) @map("position_y")
+
+  processVersion ProcessVersion @relation(fields: [companyId, processVersionId], references: [companyId, id], onDelete: Restrict)
+
+  assignedRole Role? @relation(fields: [companyId, assignedRoleId], references: [companyId, id], onDelete: Restrict)
+
+  assignedUser User? @relation("AssignedUser", fields: [companyId, assignedUserId], references: [companyId, id], onDelete: Restrict)
+
+  outgoingTransitions Transition[]   @relation("SourceStep")
+  incomingTransitions Transition[]   @relation("TargetStep")
+  currentRequests     Request[]      @relation("CurrentStep")
+  approvalTasks       ApprovalTask[]
+
+  @@unique([companyId, processVersionId, id])
+  @@unique([processVersionId, stepKey])
+  @@map("workflow_steps")
+}
+
+model Transition {
+  id               Int             @id @default(autoincrement())
+  companyId        Int             @map("company_id")
+  processVersionId Int             @map("process_version_id")
+  sourceStepId     Int             @map("source_step_id")
+  targetStepId     Int             @map("target_step_id")
+  event            TransitionEvent
+  conditions       Json            @default("[]") @db.JsonB
+
+  processVersion ProcessVersion @relation(fields: [companyId, processVersionId], references: [companyId, id], onDelete: Restrict)
+
+  sourceStep WorkflowStep @relation("SourceStep", fields: [companyId, processVersionId, sourceStepId], references: [companyId, processVersionId, id], onDelete: Restrict)
+
+  targetStep WorkflowStep @relation("TargetStep", fields: [companyId, processVersionId, targetStepId], references: [companyId, processVersionId, id], onDelete: Restrict)
+
+  @@index([companyId, processVersionId, sourceStepId, event])
+  @@map("transitions")
+}
+
+enum RequestStatus {
+  DRAFT
+  IN_PROGRESS
+  APPROVED
+  REJECTED
+}
+
+enum ApprovalTaskStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Request {
+  id               Int           @id @default(autoincrement())
+  companyId        Int           @map("company_id")
+  processVersionId Int           @map("process_version_id")
+  requesterId      Int           @map("requester_id")
+  currentStepId    Int?          @map("current_step_id")
+  answers          Json          @default("{}") @db.JsonB
+  status           RequestStatus @default(DRAFT)
+  revision         Int           @default(0)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  submittedAt      DateTime?     @map("submitted_at") @db.Timestamptz(3)
+  completedAt      DateTime?     @map("completed_at") @db.Timestamptz(3)
+
+  processVersion ProcessVersion @relation(fields: [companyId, processVersionId], references: [companyId, id], onDelete: Restrict)
+
+  requester User @relation("Requester", fields: [companyId, requesterId], references: [companyId, id], onDelete: Restrict)
+
+  currentStep WorkflowStep? @relation("CurrentStep", fields: [companyId, processVersionId, currentStepId], references: [companyId, processVersionId, id], onDelete: Restrict)
+
+  approvalTasks ApprovalTask[]
+  auditEvents   AuditEvent[]
+  notifications Notification[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, processVersionId, id])
+  @@index([companyId, status])
+  @@index([companyId, requesterId, createdAt])
+  @@index([companyId, processVersionId, status])
+  @@map("requests")
+}
+
+model ApprovalTask {
+  id               Int                @id @default(autoincrement())
+  companyId        Int                @map("company_id")
+  processVersionId Int                @map("process_version_id")
+  requestId        Int                @map("request_id")
+  stepId           Int                @map("step_id")
+  decidedById      Int?               @map("decided_by_id")
+  status           ApprovalTaskStatus @default(PENDING)
+  comment          String?
+  assignedAt       DateTime           @default(now()) @map("assigned_at") @db.Timestamptz(3)
+  decidedAt        DateTime?          @map("decided_at") @db.Timestamptz(3)
+
+  request Request @relation(fields: [companyId, processVersionId, requestId], references: [companyId, processVersionId, id], onDelete: Restrict)
+
+  step WorkflowStep @relation(fields: [companyId, processVersionId, stepId], references: [companyId, processVersionId, id], onDelete: Restrict)
+
+  decidedBy User? @relation("TaskDecisionMaker", fields: [companyId, decidedById], references: [companyId, id], onDelete: Restrict)
+
+  candidates        ApprovalTaskCandidate[] @relation("TaskCandidates")
+  decisionCandidate ApprovalTaskCandidate?  @relation("DecisionCandidate", fields: [companyId, id, decidedById], references: [companyId, taskId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([requestId, stepId])
+  @@index([companyId, status, assignedAt])
+  @@index([companyId, decidedById, decidedAt])
+  @@map("approval_tasks")
+}
+
+model ApprovalTaskCandidate {
+  companyId Int @map("company_id")
+  taskId    Int @map("task_id")
+  userId    Int @map("user_id")
+
+  task         ApprovalTask   @relation("TaskCandidates", fields: [companyId, taskId], references: [companyId, id], onDelete: Restrict)
+  decidedTasks ApprovalTask[] @relation("DecisionCandidate")
+
+  user User @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Restrict)
+
+  @@id([companyId, taskId, userId])
+  @@index([companyId, userId, taskId])
+  @@map("approval_task_candidates")
+}
+
+model AuditEvent {
+  id        Int      @id @default(autoincrement())
+  companyId Int      @map("company_id")
+  requestId Int      @map("request_id")
+  actorId   Int?     @map("actor_id")
+  eventType String   @map("event_type")
+  metadata  Json     @default("{}") @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  request Request @relation(fields: [companyId, requestId], references: [companyId, id], onDelete: Restrict)
+
+  actor User? @relation("AuditActor", fields: [companyId, actorId], references: [companyId, id], onDelete: Restrict)
+
+  @@index([companyId, requestId, createdAt])
+  @@map("audit_events")
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  companyId Int      @map("company_id")
+  userId    Int      @map("user_id")
+  requestId Int      @map("request_id")
+  message   String
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Restrict)
+
+  request Request @relation(fields: [companyId, requestId], references: [companyId, id], onDelete: Restrict)
+
+  emailDelivery EmailDelivery?
+
+  @@unique([companyId, id])
+  @@index([companyId, userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+enum EmailDeliveryStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
+model EmailDelivery {
+  id             Int                 @id @default(autoincrement())
+  companyId      Int                 @map("company_id")
+  notificationId Int                 @map("notification_id")
+  status         EmailDeliveryStatus @default(PENDING)
+  attempts       Int                 @default(0)
+  nextAttemptAt  DateTime            @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  claimedAt      DateTime?           @map("claimed_at") @db.Timestamptz(3)
+  sentAt         DateTime?           @map("sent_at") @db.Timestamptz(3)
+  lastError      String?             @map("last_error")
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  notification Notification @relation(fields: [companyId, notificationId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, notificationId])
+  @@index([status, nextAttemptAt])
+  @@map("email_deliveries")
+}
