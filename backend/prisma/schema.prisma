@@ -83,6 +83,7 @@ model User {
   candidateTasks ApprovalTaskCandidate[]
   auditEvents    AuditEvent[]            @relation("AuditActor")
   notifications  Notification[]
+  authSessions   AuthSession[]
 
   @@unique([companyId, id])
   @@index([companyId, roleId, departmentId, isActive])
@@ -390,4 +391,23 @@ model EmailDelivery {
   @@unique([companyId, notificationId])
   @@index([status, nextAttemptAt])
   @@map("email_deliveries")
+}
+
+model AuthSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  companyId        Int       @map("company_id")
+  userId           Int       @map("user_id")
+  refreshTokenHash String    @unique @map("refresh_token_hash")
+  csrfToken        String    @map("csrf_token")
+  authVersion      Int       @map("auth_version")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  rotatedAt        DateTime  @default(now()) @map("rotated_at") @db.Timestamptz(3)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Restrict)
+
+  @@index([companyId, userId, revokedAt])
+  @@index([expiresAt])
+  @@map("auth_sessions")
 }

@@ -1,10 +1,11 @@
 import { validateEnvironment } from './environment';
 
 const databaseUrl = 'postgresql://test:test@localhost:5432/flowdesk';
+const jwtSecret = 'a'.repeat(64);
 
 describe('environment validation', () => {
   it('sets defaults and preserves a valid URL', () => {
-    expect(validateEnvironment({ DATABASE_URL: databaseUrl })).toMatchObject({
+    expect(validateEnvironment({ DATABASE_URL: databaseUrl, JWT_SECRET: jwtSecret, })).toMatchObject({
       DATABASE_URL: databaseUrl, PORT: 3000, FRONTEND_ORIGIN: 'http://localhost:5173',
     });
   });
@@ -16,5 +17,12 @@ describe('environment validation', () => {
   });
   it('rejects a non-origin URL', () => {
     expect(() => validateEnvironment({ DATABASE_URL: databaseUrl, FRONTEND_ORIGIN: 'http://localhost:5173/path' })).toThrow('FRONTEND_ORIGIN');
+  });
+  it('rejects a missing JWT secret', () => {
+    expect(() =>
+      validateEnvironment({
+        DATABASE_URL: databaseUrl,
+      }),
+    ).toThrow('JWT_SECRET');
   });
 });

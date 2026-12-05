@@ -13,5 +13,14 @@ export function validateEnvironment(config: Record<string, unknown>) {
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.origin !== origin) {
     throw new Error('FRONTEND_ORIGIN must be an HTTP(S) origin without a trailing slash');
   }
+  const jwtSecret = config.JWT_SECRET;
+  if (
+    typeof jwtSecret !== 'string' ||
+    !/^[a-f0-9]{64}$/i.test(jwtSecret)
+  ) {
+    throw new Error(
+      'JWT_SECRET must be a 32-byte hexadecimal secret',
+    );
+  } 
   return { ...config, DATABASE_URL: databaseUrl, PORT: port, FRONTEND_ORIGIN: origin };
 }

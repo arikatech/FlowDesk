@@ -1,11 +1,16 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 
 export function configureApp(app: INestApplication) {
   const config = app.get(ConfigService);
   app.setGlobalPrefix('api');
-  app.enableCors({ origin: config.getOrThrow<string>('FRONTEND_ORIGIN') });
+  app.use(cookieParser());
+  app.enableCors({
+    origin: config.getOrThrow<string>('FRONTEND_ORIGIN'),
+    credentials: true,
+  });
   app.useGlobalPipes(new ValidationPipe({
     transform: true,
     whitelist: true,
