@@ -16,7 +16,9 @@ jobs:
       - run: cp backend/.env.example backend/.env && cp frontend/.env.example frontend/.env
       - name: Generate CI authentication secret
         run: |
-          sed -i "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" backend/.env
+          JWT_SECRET=$(openssl rand -hex 32)
+          echo "::add-mask::$JWT_SECRET"
+          echo "JWT_SECRET=$JWT_SECRET" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run db:up
       - run: npm run db:deploy
