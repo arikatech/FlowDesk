@@ -13,6 +13,7 @@ import { PasswordModule } from './password.module';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
+import {PermissionsGuard } from './guards/permissions.guard';
 
 import {
   ACCESS_TOKEN_SECONDS,
@@ -57,11 +58,13 @@ import {
   providers: [
     AuthService,
     AuthGuard,
+    PermissionsGuard,
   ],
 
   exports: [
     AuthService,
     AuthGuard,
+    PermissionsGuard,
   ],
 })
 export class AuthModule {}

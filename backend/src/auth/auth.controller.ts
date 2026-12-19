@@ -34,6 +34,10 @@ import type {
 } from './auth.types';
 
 import {
+  AcceptInviteDto,
+} from './dto/accept-invite.dto';
+
+import {
   REFRESH_COOKIE,
   CSRF_HEADER,
 } from './auth.constants';
@@ -205,5 +209,30 @@ export class AuthController {
       res,
       this.secureCookies,
     );
+  }
+
+  @Post('accept-invite')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({
+    default: {
+      limit: 10,
+      ttl: 60000,
+    },
+  })
+  async acceptInvite(
+    @Body() dto: AcceptInviteDto,
+    @Req() req: Request,
+  ) {
+    this.checkOrigin(req);
+
+    if (!req.is('application/json')) {
+      throw new UnsupportedMediaTypeException(
+        'JSON request required',
+      );
+    }
+
+    return this.authService.acceptInvite(dto);
   }
 }

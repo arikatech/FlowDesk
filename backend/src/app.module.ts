@@ -7,6 +7,9 @@ import { validateEnvironment } from './config/environment';
 import { HealthModule } from './health/health.module';
 import { CompaniesModule } from './companies/companies.module';
 import { AuthModule } from './auth/auth.module';
+import {
+  InvitationsModule,
+} from './invitations/invitations.module';
 
 @Module({
   imports: [
@@ -25,6 +28,7 @@ import { AuthModule } from './auth/auth.module';
     HealthModule,
     CompaniesModule,
     AuthModule,
+    InvitationsModule
   ],
 })
 export class AppModule {}

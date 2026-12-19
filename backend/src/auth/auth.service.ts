@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   OnModuleInit,
   UnauthorizedException,
@@ -31,6 +32,9 @@ import {
 } from './auth.tokens';
 
 import { assertCsrfToken } from './auth.http';
+import {
+  AcceptInviteDto,
+} from './dto/accept-invite.dto';
 
 const userSelect = {
   id: true,
@@ -381,5 +385,89 @@ export class AuthService implements OnModuleInit {
         'Session is no longer valid',
       );
     }
+  }
+    async acceptInvite(dto: AcceptInviteDto) {
+    const tokenHash = hashToken(dto.token);
+
+    const validInvitationWhere = (
+      now: Date,
+    ): Prisma.UserWhereInput => ({
+      inviteTokenHash: tokenHash,
+
+      inviteExpiresAt: {
+        gt: now,
+      },
+
+      isActive: false,
+      passwordHash: null,
+
+      role: {
+        is: {
+          isActive: true,
+        },
+      },
+
+      OR: [
+        {
+          departmentId: null,
+        },
+        {
+          department: {
+            is: {
+              isActive: true,
+            },
+          },
+        },
+      ],
+    });
+
+    const pending = await this.prisma.user.findFirst({
+      where: validInvitationWhere(new Date()),
+
+      select: {
+        id: true,
+      },
+    });
+
+    if (!pending) {
+      throw new BadRequestException(
+        'Invitation is invalid or expired',
+      );
+    }
+
+    const passwordHash =
+      await this.passwords.hashPassword(
+        dto.password,
+      );
+
+    const result =
+      await this.prisma.user.updateMany({
+        where: {
+          ...validInvitationWhere(new Date()),
+          id: pending.id,
+        },
+
+        data: {
+          passwordHash,
+          isActive: true,
+
+          inviteTokenHash: null,
+          inviteExpiresAt: null,
+
+          authVersion: {
+            increment: 1,
+          },
+        },
+      });
+
+    if (result.count !== 1) {
+      throw new BadRequestException(
+        'Invitation is invalid or expired',
+      );
+    }
+
+    return {
+      message: 'Account activated successfully',
+    };
   }
 }
