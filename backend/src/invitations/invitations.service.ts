@@ -22,6 +22,9 @@ import { canAssignRole } from '../auth/permissions';
 import {
   CreateInvitationDto,
 } from './dto/create-invitation.dto';
+import {
+  withOrganizationWrite,
+} from '../organization/organization-write';
 
 const INVITATION_DURATION_MS =
   48 * 60 * 60 * 1000;
@@ -142,8 +145,10 @@ export class InvitationsService {
       dto.departmentId ?? null;
 
     try {
-      const user = await this.prisma.$transaction(
-        async (tx) => {
+      const user = await withOrganizationWrite(
+        this.prisma,
+        actor,
+        async (tx, actor) => {
           await this.assertAssignable(
             tx,
             actor,
@@ -202,8 +207,10 @@ export class InvitationsService {
       invitation.token,
     );
 
-    const user = await this.prisma.$transaction(
-      async (tx) => {
+    const user = await withOrganizationWrite(
+      this.prisma,
+      actor,
+      async (tx, actor) => {
         const pending = await tx.user.findFirst({
           where: {
             id: userId,
