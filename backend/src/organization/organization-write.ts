@@ -7,24 +7,22 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { PublicUser } from '../auth/auth.types';
 
-export async function withOrganizationWrite<T>(
+export async function withCompanyWrite<T>(
   prisma: PrismaService,
-  actor: PublicUser,
+  companyId: number,
   operation: (
     tx: Prisma.TransactionClient,
-    currentActor: PublicUser,
   ) => Promise<T>,
 ): Promise<T> {
   try {
     return await prisma.$transaction(
       async (tx) => {
-        // Serialize organizational writes for this company.
         const companies = await tx.$queryRaw<
           { id: number }[]
         >`
           SELECT id
           FROM companies
-          WHERE id = ${actor.companyId}
+          WHERE id = ${companyId}
           FOR NO KEY UPDATE
         `;
 
@@ -34,47 +32,7 @@ export async function withOrganizationWrite<T>(
           );
         }
 
-        // Recheck the actor after acquiring the lock.
-        const currentActor = await tx.user.findFirst({
-          where: {
-            id: actor.id,
-            companyId: actor.companyId,
-            isActive: true,
-
-            role: {
-              is: {
-                isActive: true,
-                canManageUsers: true,
-              },
-            },
-          },
-
-          select: {
-            id: true,
-            companyId: true,
-            roleId: true,
-            departmentId: true,
-            name: true,
-            email: true,
-
-            role: {
-              select: {
-                id: true,
-                name: true,
-                canManageUsers: true,
-                canManageProcesses: true,
-              },
-            },
-          },
-        });
-
-        if (!currentActor) {
-          throw new ForbiddenException(
-            'Insufficient permissions',
-          );
-        }
-
-        return operation(tx, currentActor);
+        return operation(tx);
       },
       {
         isolationLevel:
@@ -104,4 +62,69 @@ export async function withOrganizationWrite<T>(
 
     throw error;
   }
+}
+
+export async function withOrganizationWrite<T>(
+  prisma: PrismaService,
+  actor: PublicUser,
+  operation: (
+    tx: Prisma.TransactionClient,
+    currentActor: PublicUser,
+  ) => Promise<T>,
+): Promise<T> {
+  return withCompanyWrite(
+    prisma,
+    actor.companyId,
+    async (tx) => {
+      const currentActor = await tx.user.findFirst({
+        where: {
+          id: actor.id,
+          companyId: actor.companyId,
+          isActive: true,
+
+          role: {
+            is: {
+              isActive: true,
+              canManageUsers: true,
+            },
+          },
+        },
+
+        select: {
+          id: true,
+          companyId: true,
+          roleId: true,
+          departmentId: true,
+          name: true,
+          email: true,
+
+          role: {
+            select: {
+              id: true,
+              name: true,
+              canManageUsers: true,
+              canManageProcesses: true,
+            },
+          },
+        },
+      });
+
+      if (!currentActor) {
+        throw new ForbiddenException(
+          'Insufficient permissions',
+        );
+      }
+
+      if (
+        currentActor.roleId !== actor.roleId ||
+        currentActor.departmentId !== actor.departmentId
+      ) {
+        throw new ForbiddenException(
+          'Your organizational assignment has changed',
+        );
+      }
+
+      return operation(tx, currentActor);
+    },
+  );
 }

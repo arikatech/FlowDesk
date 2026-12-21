@@ -10,7 +10,7 @@ import {
 
 export class LoginDto {
   @ApiProperty({
-    example: 'alex@studiox.example',
+    example: 'test123@gmail.com',
   })
   @Transform(({ value }) =>
     typeof value === 'string'
@@ -22,6 +22,7 @@ export class LoginDto {
   email: string;
 
   @ApiProperty({
+    example: 'flowdesktest123',
     format: 'password',
     writeOnly: true,
   })

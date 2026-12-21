@@ -35,6 +35,7 @@ import { assertCsrfToken } from './auth.http';
 import {
   AcceptInviteDto,
 } from './dto/accept-invite.dto';
+import { withCompanyWrite } from '../organization/organization-write';
 
 const userSelect = {
   id: true,
@@ -386,7 +387,8 @@ export class AuthService implements OnModuleInit {
       );
     }
   }
-    async acceptInvite(dto: AcceptInviteDto) {
+  
+  async acceptInvite(dto: AcceptInviteDto) {
     const tokenHash = hashToken(dto.token);
 
     const validInvitationWhere = (
@@ -426,6 +428,7 @@ export class AuthService implements OnModuleInit {
 
       select: {
         id: true,
+        companyId: true,
       },
     });
 
@@ -435,39 +438,47 @@ export class AuthService implements OnModuleInit {
       );
     }
 
+    // Hash outside the transaction.
     const passwordHash =
       await this.passwords.hashPassword(
         dto.password,
       );
 
-    const result =
-      await this.prisma.user.updateMany({
-        where: {
-          ...validInvitationWhere(new Date()),
-          id: pending.id,
-        },
-
-        data: {
-          passwordHash,
-          isActive: true,
-
-          inviteTokenHash: null,
-          inviteExpiresAt: null,
-
-          authVersion: {
-            increment: 1,
+    return withCompanyWrite(
+      this.prisma,
+      pending.companyId,
+      async (tx) => {
+        const result = await tx.user.updateMany({
+          where: {
+            ...validInvitationWhere(new Date()),
+            id: pending.id,
+            companyId: pending.companyId,
           },
-        },
-      });
 
-    if (result.count !== 1) {
-      throw new BadRequestException(
-        'Invitation is invalid or expired',
-      );
-    }
+          data: {
+            passwordHash,
+            isActive: true,
 
-    return {
-      message: 'Account activated successfully',
-    };
+            inviteTokenHash: null,
+            inviteExpiresAt: null,
+
+            authVersion: {
+              increment: 1,
+            },
+          },
+        });
+
+        if (result.count !== 1) {
+          throw new BadRequestException(
+            'Invitation is invalid or expired',
+          );
+        }
+
+        return {
+          message:
+            'Account activated successfully',
+        };
+      },
+    );
   }
 }

@@ -41,9 +41,8 @@ import {
   InvitationsService,
 } from './invitations.service';
 
-import {
-  CreateInvitationDto,
-} from './dto/create-invitation.dto';
+import { CreateInvitationDto, } from './dto/create-invitation.dto';
+import { PositiveIdPipe } from '../organization/positive-id.pipe';
 
 @ApiTags('Invitations')
 @ApiHeader({
@@ -101,5 +100,21 @@ export class InvitationsController {
     }
 
     return this.invitations.reissue(user, userId);
+  }
+
+  @Post(':userId/cancel')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Cancel a pending invitation',
+  })
+  cancel(
+    @CurrentUser() user: PublicUser,
+    @Param('userId', PositiveIdPipe) userId: number,
+  ) {
+    return this.invitations.cancel(
+      user,
+      userId,
+    );
   }
 }

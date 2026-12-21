@@ -10,6 +10,7 @@ import { AuthModule } from './auth/auth.module';
 import { InvitationsModule,} from './invitations/invitations.module';
 import { DepartmentsModule,} from './departments/departments.module';
 import {RolesModule,} from './roles/roles.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -30,7 +31,8 @@ import {RolesModule,} from './roles/roles.module';
     AuthModule,
     InvitationsModule,
     DepartmentsModule,
-    RolesModule
+    RolesModule,
+    UsersModule
   ],
 })
 export class AppModule {}

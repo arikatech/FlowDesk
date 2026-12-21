@@ -197,7 +197,90 @@ export class InvitationsService {
       throw error;
     }
   }
-    async reissue(
+
+  async cancel(
+    actor: PublicUser,
+    userId: number,
+  ) {
+    return withOrganizationWrite(
+      this.prisma,
+      actor,
+      async (tx, currentActor) => {
+        const pending = await tx.user.findFirst({
+          where: {
+            id: userId,
+            companyId: currentActor.companyId,
+            isActive: false,
+            passwordHash: null,
+
+            inviteTokenHash: {
+              not: null,
+            },
+          },
+
+          select: {
+            id: true,
+            inviteTokenHash: true,
+
+            role: {
+              select: {
+                canManageUsers: true,
+                canManageProcesses: true,
+              },
+            },
+          },
+        });
+
+        if (!pending) {
+          throw new NotFoundException(
+            'Pending invitation not found',
+          );
+        }
+
+        if (
+          !canAssignRole(
+            currentActor.role,
+            pending.role,
+          )
+        ) {
+          throw new ForbiddenException(
+            'Cannot manage a more privileged employee',
+          );
+        }
+
+        const result = await tx.user.updateMany({
+          where: {
+            id: pending.id,
+            companyId: currentActor.companyId,
+            isActive: false,
+            passwordHash: null,
+            inviteTokenHash:
+              pending.inviteTokenHash,
+          },
+
+          data: {
+            inviteTokenHash: null,
+            inviteExpiresAt: null,
+          },
+        });
+
+        if (result.count !== 1) {
+          throw new ConflictException(
+            'Invitation has changed',
+          );
+        }
+
+        return {
+          userId: pending.id,
+          status: 'INVITATION_CANCELLED',
+          message:
+            'Invitation cancelled successfully',
+        };
+      },
+    );
+  }
+
+  async reissue(
     actor: PublicUser,
     userId: number,
   ) {
@@ -210,17 +293,13 @@ export class InvitationsService {
     const user = await withOrganizationWrite(
       this.prisma,
       actor,
-      async (tx, actor) => {
+      async (tx, currentActor) => {
         const pending = await tx.user.findFirst({
           where: {
             id: userId,
-            companyId: actor.companyId,
+            companyId: currentActor.companyId,
             isActive: false,
             passwordHash: null,
-
-            inviteTokenHash: {
-              not: null,
-            },
           },
 
           select: {
@@ -233,13 +312,13 @@ export class InvitationsService {
 
         if (!pending) {
           throw new NotFoundException(
-            'Pending invitation not found',
+            'Pending invitation account not found',
           );
         }
 
         await this.assertAssignable(
           tx,
-          actor,
+          currentActor,
           pending.roleId,
           pending.departmentId,
         );
@@ -247,7 +326,7 @@ export class InvitationsService {
         const updated = await tx.user.updateMany({
           where: {
             id: pending.id,
-            companyId: actor.companyId,
+            companyId: currentActor.companyId,
             roleId: pending.roleId,
             departmentId: pending.departmentId,
             isActive: false,
@@ -274,7 +353,7 @@ export class InvitationsService {
         return tx.user.findFirstOrThrow({
           where: {
             id: pending.id,
-            companyId: actor.companyId,
+            companyId: currentActor.companyId,
           },
 
           select: invitationSelect,
