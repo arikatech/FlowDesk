@@ -11,6 +11,14 @@ import { configureApp } from '../src/configure-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { PasswordService } from '../src/auth/password.service';
 import { ACCESS_COOKIE } from '../src/auth/auth.constants';
+import {
+  jest,
+  describe,
+  beforeAll,
+  afterAll,
+  it,
+  expect,
+} from '@jest/globals';
 
 jest.setTimeout(30000);
 
@@ -217,7 +225,8 @@ describe('Organization management', () => {
     manager = await login(managerEmail);
     employee = await login(employeeEmail);
   });
-    afterAll(async () => {
+
+  afterAll(async () => {
     try {
       if (prisma && companyIds.length > 0) {
         const scope = {
@@ -284,13 +293,13 @@ describe('Organization management', () => {
     method: 'get' | 'post' | 'patch',
     path: string,
   ) {
-    return request(app.getHttpServer())
-      [method](`/api${path}`)
+    return request(app.getHttpServer())[method](`/api${path}`)
       .set('Origin', origin)
       .set('Cookie', credentials.cookie)
       .set('X-CSRF-Token', credentials.csrf);
   }
-    it('creates, renames, deactivates and reactivates departments', async () => {
+
+  it('creates, renames, deactivates and reactivates departments', async () => {
     const created = await api(
       admin,
       'post',
@@ -493,7 +502,8 @@ describe('Organization management', () => {
       .send({ name: 'Unauthorized Role Rename' })
       .expect(404);
   });
-    it('prevents deactivation of roles and departments with active employees', async () => {
+
+  it('prevents deactivation of roles and departments with active employees', async () => {
     await api(
       admin,
       'patch',
